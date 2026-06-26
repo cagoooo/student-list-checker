@@ -92,7 +92,8 @@ describe('class-coded sheets', () => {
       XLSX.utils.aoa_to_sheet([
         ['座號', '顯示名稱(最多16個字元)', 'Email', '組別'],
         ['1', '張小芳', '0000011@example.com', '1'],
-        ['2', '孫小花', '0000015@example.com', '2'],
+        ['2', '', '', '2'],
+        ['3', '李小強', '0000012@example.com', '3'],
       ]),
       '501',
     )
@@ -116,6 +117,12 @@ describe('class-coded sheets', () => {
       classValue: '501',
       seatNo: '01',
       name: '張小芳',
+      sourceLabel: '501',
+    })
+    expect(result.importedRows[1]).toMatchObject({
+      classValue: '501',
+      seatNo: '03',
+      name: '李小強',
       sourceLabel: '501',
     })
     expect(result.importedRows[2]).toMatchObject({
