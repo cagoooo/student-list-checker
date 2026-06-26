@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { buildFrameFromRows, detectColumns, findHeaderRow, normalizeHeaders, resolveHeader } from '../excel'
+import * as XLSX from 'xlsx'
+import { buildDetectionResultFromTables } from '../importRoster'
+import { buildFrameFromRows, detectColumns, findHeaderRow, normalizeHeaders, parseExcelTables, resolveHeader } from '../excel'
 
 describe('excel roster detection', () => {
   const rows = [
@@ -79,5 +81,48 @@ describe('manual header row override', () => {
     expect(frame.headerRow).toBe(0)
     expect(frame.headers[0]).toBe('欄位1')
     expect(frame.rowCount).toBe(4)
+  })
+})
+
+describe('class-coded sheets', () => {
+  it('combines class sheets and fills class value from the sheet name', () => {
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.aoa_to_sheet([
+        ['座號', '顯示名稱(最多16個字元)', 'Email', '組別'],
+        ['1', '張小芳', '0000011@example.com', '1'],
+        ['2', '孫小花', '0000015@example.com', '2'],
+      ]),
+      '501',
+    )
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.aoa_to_sheet([
+        ['座號', '顯示名稱(最多16個字元)', 'Email', '組別'],
+        ['1', '周小玉', '0000013@example.com', '1'],
+        ['2', '周小雲', '0000014@example.com', '2'],
+      ]),
+      '502',
+    )
+
+    const buffer = XLSX.write(workbook, { type: 'array', bookType: 'xls' }) as ArrayBuffer
+    const tables = parseExcelTables(buffer, '五年級各班名單.xls')
+    const result = buildDetectionResultFromTables('五年級各班名單.xls', 'excel', tables)
+
+    expect(result.selectedTable?.id).toBe('combined-class-sheets-2')
+    expect(result.importedRows).toHaveLength(4)
+    expect(result.importedRows[0]).toMatchObject({
+      classValue: '501',
+      seatNo: '01',
+      name: '張小芳',
+      sourceLabel: '501',
+    })
+    expect(result.importedRows[2]).toMatchObject({
+      classValue: '502',
+      seatNo: '01',
+      name: '周小玉',
+      sourceLabel: '502',
+    })
   })
 })
