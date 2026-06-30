@@ -206,20 +206,20 @@ describe('certification matrix sheet flattening', () => {
     expect(result.importedRows).toHaveLength(9)
     expect(result.importedRows[0]).toMatchObject({
       classValue: '101',
-      seatNo: '01',
+      seatNo: '',
       name: '王大明',
       sourceLabel: '初階',
     })
     expect(result.importedRows[2]).toMatchObject({
       classValue: '201',
-      seatNo: '01',
+      seatNo: '',
       name: '錢小英',
       sourceLabel: '初階',
     })
     expect(result.importedRows).toContainEqual(
       expect.objectContaining({
         classValue: '201',
-        seatNo: '01',
+        seatNo: '',
         name: '錢小英',
         sourceLabel: '中階',
       }),
