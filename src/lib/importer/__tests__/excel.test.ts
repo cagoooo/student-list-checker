@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import * as XLSX from 'xlsx'
+import ExcelJS from 'exceljs'
 import { buildDetectionResultFromTables } from '../importRoster'
 import { buildFrameFromRows, detectColumns, findHeaderRow, normalizeHeaders, parseExcelTables, resolveHeader } from '../excel'
 
@@ -85,31 +85,25 @@ describe('manual header row override', () => {
 })
 
 describe('class-coded sheets', () => {
-  it('combines class sheets and fills class value from the sheet name', () => {
-    const workbook = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.aoa_to_sheet([
-        ['座號', '顯示名稱(最多16個字元)', 'Email', '組別'],
-        ['1', '張小芳', '0000011@example.com', '1'],
-        ['2', '', '', '2'],
-        ['3', '李小強', '0000012@example.com', '3'],
-      ]),
-      '501',
-    )
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.aoa_to_sheet([
-        ['座號', '顯示名稱(最多16個字元)', 'Email', '組別'],
-        ['1', '周小玉', '0000013@example.com', '1'],
-        ['2', '周小雲', '0000014@example.com', '2'],
-      ]),
-      '502',
-    )
+  it('combines class sheets and fills class value from the sheet name', async () => {
+    const workbook = new ExcelJS.Workbook()
+    const ws501 = workbook.addWorksheet('501')
+    ws501.addRows([
+      ['座號', '顯示名稱(最多16個字元)', 'Email', '組別'],
+      ['1', '張小芳', '0000011@example.com', '1'],
+      ['2', '', '', '2'],
+      ['3', '李小強', '0000012@example.com', '3'],
+    ])
+    const ws502 = workbook.addWorksheet('502')
+    ws502.addRows([
+      ['座號', '顯示名稱(最多16個字元)', 'Email', '組別'],
+      ['1', '周小玉', '0000013@example.com', '1'],
+      ['2', '周小雲', '0000014@example.com', '2'],
+    ])
 
-    const buffer = XLSX.write(workbook, { type: 'array', bookType: 'xls' }) as ArrayBuffer
-    const tables = parseExcelTables(buffer, '五年級各班名單.xls')
-    const result = buildDetectionResultFromTables('五年級各班名單.xls', 'excel', tables)
+    const buffer = (await workbook.xlsx.writeBuffer()) as ArrayBuffer
+    const tables = await parseExcelTables(buffer, '五年級各班名單.xlsx')
+    const result = buildDetectionResultFromTables('五年級各班名單.xlsx', 'excel', tables)
 
     expect(result.selectedTable?.id).toBe('combined-class-sheets-2')
     expect(result.importedRows).toHaveLength(4)
@@ -135,8 +129,8 @@ describe('class-coded sheets', () => {
 })
 
 describe('horizontal multi-column sheet flattening', () => {
-  it('detects and flattens horizontal side-by-side student sections', () => {
-    const workbook = XLSX.utils.book_new()
+  it('detects and flattens horizontal side-by-side student sections', async () => {
+    const workbook = new ExcelJS.Workbook()
     const aoa = [
       ['學校活動名單', '', '', '', '', '', '', ''],
       ['', '', '', '', '', '', '', ''],
@@ -147,9 +141,9 @@ describe('horizontal multi-column sheet flattening', () => {
       ['2', '2', '黃大同', '', '2', '5', '趙小剛', ''],
     ]
 
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(aoa), '工作表1')
-    const buffer = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
-    const tables = parseExcelTables(buffer, '一年級.xlsx')
+    workbook.addWorksheet('工作表1').addRows(aoa)
+    const buffer = (await workbook.xlsx.writeBuffer()) as ArrayBuffer
+    const tables = await parseExcelTables(buffer, '一年級.xlsx')
     
     expect(tables).toHaveLength(1)
     const table = tables[0]
@@ -174,32 +168,24 @@ describe('horizontal multi-column sheet flattening', () => {
 })
 
 describe('certification matrix sheet flattening', () => {
-  it('detects class headers across columns and uses the first column as seat numbers', () => {
-    const workbook = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.aoa_to_sheet([
-        ['', '請確定姓名正確無誤'],
-        ['初階認證名單', '101', '102', '201'],
-        ['1', '王大明', '孫小中', '錢小英'],
-        ['2', '黃大同', '', '何小龍'],
-        ['3', '', '葉小青', ''],
-      ]),
-      '初階',
-    )
-    XLSX.utils.book_append_sheet(
-      workbook,
-      XLSX.utils.aoa_to_sheet([
-        ['', '請確定姓名正確無誤'],
-        ['中階認證名單', '101', '102', '201'],
-        ['1', '', '孫小中', '錢小英'],
-        ['2', '', '', '何小龍'],
-      ]),
-      '中階',
-    )
+  it('detects class headers across columns and uses the first column as seat numbers', async () => {
+    const workbook = new ExcelJS.Workbook()
+    workbook.addWorksheet('初階').addRows([
+      ['', '請確定姓名正確無誤'],
+      ['初階認證名單', '101', '102', '201'],
+      ['1', '王大明', '孫小中', '錢小英'],
+      ['2', '黃大同', '', '何小龍'],
+      ['3', '', '葉小青', ''],
+    ])
+    workbook.addWorksheet('中階').addRows([
+      ['', '請確定姓名正確無誤'],
+      ['中階認證名單', '101', '102', '201'],
+      ['1', '', '孫小中', '錢小英'],
+      ['2', '', '', '何小龍'],
+    ])
 
-    const buffer = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
-    const tables = parseExcelTables(buffer, '閱讀認證名單.xlsx')
+    const buffer = (await workbook.xlsx.writeBuffer()) as ArrayBuffer
+    const tables = await parseExcelTables(buffer, '閱讀認證名單.xlsx')
     const result = buildDetectionResultFromTables('閱讀認證名單.xlsx', 'excel', tables)
 
     expect(result.selectedTable?.id).toBe('combined-certification-matrix-2')

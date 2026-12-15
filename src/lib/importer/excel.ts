@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx'
+import ExcelJS from 'exceljs'
 import type { ColumnMap } from '../../types'
 import type { CandidateTable } from './types'
 import { ROW_NUMBER_KEY, SOURCE_LOCATION_KEY, normalizeHeaders, toText } from './normalize'
@@ -122,15 +122,96 @@ function sheetNameClassCode(sheetName: string) {
   return /^\d{3}$/.test(compact) ? compact : ''
 }
 
-export function parseExcelTables(buffer: ArrayBuffer, sourceName: string): CandidateTable[] {
-  const workbook = XLSX.read(buffer, { type: 'array' })
-  const tables = workbook.SheetNames.map((sheetName) => {
-    const sheet = workbook.Sheets[sheetName]
-    const sheetRows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-      header: 1,
-      defval: '',
-      raw: false,
+function cellValueToString(value: ExcelJS.CellValue): string {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'object') {
+    if ('richText' in value && Array.isArray(value.richText)) {
+      return value.richText.map((part) => part.text ?? '').join('')
+    }
+    if ('result' in value && value.result !== undefined) {
+      return cellValueToString(value.result as ExcelJS.CellValue)
+    }
+    if ('text' in value && typeof value.text === 'string') {
+      return value.text
+    }
+    if (value instanceof Date) {
+      return value.toISOString()
+    }
+  }
+  return String(value)
+}
+
+function parseCsvToRows(text: string): string[][] {
+  const clean = text.replace(/^\uFEFF/, '')
+  const rows: string[][] = []
+  let row: string[] = []
+  let cur = ''
+  let inQuotes = false
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i]
+    if (inQuotes) {
+      if (ch === '"' && clean[i + 1] === '"') {
+        cur += '"'
+        i++
+      } else if (ch === '"') {
+        inQuotes = false
+      } else {
+        cur += ch
+      }
+    } else if (ch === '"') {
+      inQuotes = true
+    } else if (ch === ',') {
+      row.push(cur)
+      cur = ''
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && clean[i + 1] === '\n') i++
+      row.push(cur)
+      rows.push(row)
+      row = []
+      cur = ''
+    } else {
+      cur += ch
+    }
+  }
+  if (cur.length > 0 || row.length > 0) {
+    row.push(cur)
+    rows.push(row)
+  }
+  return rows
+}
+
+function worksheetToRows(sheet: ExcelJS.Worksheet): string[][] {
+  const rows: string[][] = []
+  const maxCols = sheet.columnCount || 0
+  for (let r = 1; r <= sheet.rowCount; r++) {
+    const row = sheet.getRow(r)
+    const cells: string[] = []
+    const colLimit = Math.max(maxCols, row.cellCount)
+    for (let c = 1; c <= colLimit; c++) {
+      cells.push(cellValueToString(row.getCell(c).value))
+    }
+    rows.push(cells)
+  }
+  return rows
+}
+
+export async function parseExcelTables(buffer: ArrayBuffer, sourceName: string): Promise<CandidateTable[]> {
+  const rawSheets: { sheetName: string; sheetRows: string[][] }[] = []
+  const bytes = new Uint8Array(buffer)
+  const isZip = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b
+
+  if (/\.csv$/i.test(sourceName) || !isZip) {
+    const text = new TextDecoder('utf-8').decode(bytes)
+    rawSheets.push({ sheetName: 'Sheet1', sheetRows: parseCsvToRows(text) })
+  } else {
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(buffer)
+    workbook.worksheets.forEach((sheet) => {
+      rawSheets.push({ sheetName: sheet.name, sheetRows: worksheetToRows(sheet) })
     })
+  }
+
+  const tables = rawSheets.map(({ sheetName, sheetRows }) => {
     const { headers, headerless, headerIndex } = resolveHeader(sheetRows)
     const dataStart = headerless ? 0 : headerIndex + 1
     const headerRow = headerless ? 0 : headerIndex + 1
