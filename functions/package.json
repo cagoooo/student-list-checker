@@ -23,5 +23,8 @@
   },
   "devDependencies": {
     "typescript": "^6.0.2"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5"
   }
 }
