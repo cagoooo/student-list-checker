@@ -1,24 +1,30 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import XLSX from 'xlsx'
+import ExcelJS from 'exceljs'
 
 const sourceArg = process.argv[2]
 const cwd = process.cwd()
 const sourceFile = sourceArg
   ? path.resolve(cwd, sourceArg)
-  : path.join(cwd, fs.readdirSync(cwd).find((name) => /\.xls$/i.test(name)) ?? '')
+  : path.join(cwd, fs.readdirSync(cwd).find((name) => /\.xlsx$/i.test(name)) ?? '')
 
 if (!sourceFile || !fs.existsSync(sourceFile)) {
-  throw new Error('找不到學生資料 Excel 檔，請傳入 .xls 檔案路徑。')
+  throw new Error('找不到學生資料 Excel 檔，請傳入 .xlsx 檔案路徑。')
 }
 
-const workbook = XLSX.readFile(sourceFile, { cellDates: false })
-const sheet = workbook.Sheets[workbook.SheetNames[0]]
-const rows = XLSX.utils.sheet_to_json(sheet, {
-  header: 1,
-  defval: '',
-  raw: false,
-})
+const workbook = new ExcelJS.Workbook()
+await workbook.xlsx.readFile(sourceFile)
+const sheet = workbook.worksheets[0]
+const rows = []
+for (let r = 1; r <= sheet.rowCount; r++) {
+  const row = sheet.getRow(r)
+  const cells = []
+  for (let c = 1; c <= Math.max(sheet.columnCount, row.cellCount); c++) {
+    const val = row.getCell(c).value
+    cells.push(val === null || val === undefined ? '' : String(val))
+  }
+  rows.push(cells)
+}
 
 const dataRows = rows.slice(3).filter((row) => row.some((cell) => String(cell).trim() !== ''))
 const students = dataRows.map((row) => {

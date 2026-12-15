@@ -391,7 +391,7 @@ function App() {
 
     try {
       const buffer = await file.arrayBuffer()
-      const nextStudents = parseStudentDatabase(buffer)
+      const nextStudents = await parseStudentDatabase(buffer)
       setStudents(nextStudents)
       if (firebaseReady && userEmail) {
         await saveFirebaseStudents(nextStudents, file.name)
@@ -915,8 +915,8 @@ function loadStoredStudents() {
   }
 }
 
-function parseStudentDatabase(buffer: ArrayBuffer): Student[] {
-  const table = parsePrimaryExcelTable(buffer, 'student-database')
+async function parseStudentDatabase(buffer: ArrayBuffer): Promise<Student[]> {
+  const table = await parsePrimaryExcelTable(buffer, 'student-database.xlsx')
   if (!table) throw new Error('No students parsed')
 
   const students = parseStudentsFromTable(table, detectColumns(table.headers))
@@ -927,8 +927,9 @@ function parseStudentDatabase(buffer: ArrayBuffer): Student[] {
   return students
 }
 
-function parsePrimaryExcelTable(buffer: ArrayBuffer, sourceName: string): CandidateTable | null {
-  return parseExcelTables(buffer, sourceName).sort((a, b) => b.rowCount - a.rowCount)[0] ?? null
+async function parsePrimaryExcelTable(buffer: ArrayBuffer, sourceName: string): Promise<CandidateTable | null> {
+  const tables = await parseExcelTables(buffer, sourceName)
+  return tables.sort((a, b) => b.rowCount - a.rowCount)[0] ?? null
 }
 
 export function validateRow(row: ImportedRow, students: Student[]): ValidationResult {

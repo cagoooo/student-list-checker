@@ -25,7 +25,7 @@ export async function importRosterFile(
 
   if (fileKind === 'excel' || fileKind === 'csv') {
     const buffer = await file.arrayBuffer()
-    const tables = parseExcelTables(buffer, file.name)
+    const tables = await parseExcelTables(buffer, file.name)
     return buildDetectionResultFromTables(file.name, fileKind, tables)
   }
 
