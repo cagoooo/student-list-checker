@@ -175,9 +175,9 @@ firebase --account=ipad@mail2.smes.tyc.edu.tw deploy --only firestore:rules,stor
 目前規則採保守設計：
 
 - 未登入：不能讀寫任何學生資料
-- 已登入但不是管理員：不能讀寫學生資料
-- 管理員：可以讀取學生資料
-- 管理員且為 `smes.tyc.edu.tw` 或 `mail2.smes.tyc.edu.tw` 帳號：可以更新學生資料
+- 已登入但不是學校帳號：不能讀寫學生資料
+- 學校帳號（`@mail2.smes.tyc.edu.tw`，且電子郵件已驗證）：可以讀取學生資料，不能更新
+- 管理員且為學校帳號：可以更新學生資料
 - 其他未知 collection：全部拒絕
 - `validations`：老師可讀自己的校對紀錄，admin 可讀全部；寫入只允許 Functions 後端
 - `ocrJobs`：老師可讀自己的 OCR 工作，admin 可讀全部；寫入只允許 Functions 後端

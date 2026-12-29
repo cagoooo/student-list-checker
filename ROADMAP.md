@@ -288,7 +288,7 @@ UI 可以放在「解析詳情」展開區，不干擾一般老師。
 
 ### P0｜一鍵交叉查核 Firestore 與上傳名單
 
-**[難度] 中　[需要] Firestore students 可公開讀取或後端 callable function**
+**[難度] 中　[需要] 學校帳號登入後讀取 Firestore students，或後端 callable function**
 
 把這次手動查核流程做成 UI 功能。當結果出現大量錯誤或連續座號錯位時，系統自動產生診斷：
 

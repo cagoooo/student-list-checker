@@ -28,7 +28,6 @@ import {
   checkIsAdmin,
   isFirebaseEnabled,
   loadFirebaseStudents,
-  loadStudentsPublic,
   saveFirebaseStudents,
   signInWithGoogle,
   signOutFirebase,
@@ -46,11 +45,11 @@ import {
 } from './lib/importer/studentSource'
 import type { CandidateTable } from './lib/importer/types'
 import { applyServiceWorkerUpdate, registerServiceWorker } from './lib/registerSW'
+import { clearLocalStudents, loadLocalStudents, saveLocalStudents } from './lib/studentStore'
 import type { DatabaseMode, ImportedRow, Student, ValidationResult, ValidationStatus } from './types'
 import './App.css'
 
 const DEFAULT_STUDENTS = studentsData.students as Student[]
-const STUDENT_STORAGE_KEY = 'smes-student-database'
 const ISSUE_REVIEW_STORAGE_PREFIX = 'smes-issue-review'
 const ACCEPTED_FORMATS = '.xlsx,.xls,.csv,.pdf,.doc,.docx'
 
@@ -59,11 +58,13 @@ type IssueStatusFilter = 'all' | 'error' | 'warning'
 type ConfidenceFilter = 'all' | 'low'
 type ReviewFilter = 'all' | 'pending' | 'checked' | 'fixed' | 'skipped'
 type ReviewStatus = Exclude<ReviewFilter, 'all'>
+type CloudAccess = 'checking' | 'signed-out' | 'ready' | 'unavailable'
 
 function App() {
   const firebaseReady = isFirebaseEnabled()
-  const [students, setStudents] = useState<Student[]>(() => loadStoredStudents() ?? DEFAULT_STUDENTS)
-  const [databaseMode, setDatabaseMode] = useState<DatabaseMode>(() => (loadStoredStudents() ? 'local' : 'demo'))
+  const [students, setStudents] = useState<Student[]>(() => loadLocalStudents() ?? DEFAULT_STUDENTS)
+  const [databaseMode, setDatabaseMode] = useState<DatabaseMode>(() => (loadLocalStudents() ? 'local' : 'demo'))
+  const [cloudAccess, setCloudAccess] = useState<CloudAccess>('checking')
   const [userEmail, setUserEmail] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
   const [fileName, setFileName] = useState('')
@@ -226,46 +227,45 @@ function App() {
   }, [firebaseReady])
 
   useEffect(() => {
-    if (!firebaseReady) return
-    const hasLocal = Boolean(loadStoredStudents())
-    if (hasLocal) return
-    // 用 REST API（不需 auth）載入真實學生資料，allow read: if true 已部署
-    loadStudentsPublic()
-      .then((firebaseStudents) => {
-        if (firebaseStudents.length > 0) {
-          setStudents(firebaseStudents)
-          setDatabaseMode('firebase')
-          localStorage.setItem(STUDENT_STORAGE_KEY, JSON.stringify(firebaseStudents))
-        }
-      })
-      .catch(() => {})
-  }, [firebaseReady])
-
-  useEffect(() => {
     if (!firebaseReady) return undefined
 
-    return subscribeCurrentUser(async (user) => {
+    // 正式學生資料只在登入期間放在記憶體，不存進瀏覽器；登出後改回本機或示範資料
+    let activeUid: string | null = null
+    const unsubscribe = subscribeCurrentUser(async (user) => {
+      // 登出或換帳號時先移除前一個帳號的雲端資料
+      const localStudents = loadLocalStudents()
+      activeUid = user?.uid ?? null
       setUserEmail(user?.email ?? '')
-      if (!user) {
-        setIsAdmin(false)
-        return
-      }
-
-      setIsAdmin(await checkIsAdmin())
+      setIsAdmin(false)
+      setStudents(localStudents ?? DEFAULT_STUDENTS)
+      setDatabaseMode(localStudents ? 'local' : 'demo')
+      setCloudAccess(user ? 'checking' : 'signed-out')
+      if (!user) return
 
       try {
+        const admin = await checkIsAdmin()
+        if (activeUid !== user.uid) return
+        setIsAdmin(admin)
         const firebaseStudents = await loadFirebaseStudents()
+        if (activeUid !== user.uid) return
         if (firebaseStudents.length > 0) {
           setStudents(firebaseStudents)
           setDatabaseMode('firebase')
-          localStorage.setItem(STUDENT_STORAGE_KEY, JSON.stringify(firebaseStudents))
+          setCloudAccess('ready')
         } else {
+          setCloudAccess('unavailable')
           setMessage('已登入 Firebase，但雲端學生資料庫尚未建立，可先上傳學務系統匯出檔。')
         }
       } catch {
-        setMessage('Firebase 學生資料讀取失敗，請確認 Firestore 規則與登入權限。')
+        if (activeUid !== user.uid) return
+        setCloudAccess('unavailable')
+        setMessage('無法讀取正式學生資料，請確認使用學校 Google 帳號登入，或稍後再試。')
       }
     })
+    return () => {
+      activeUid = null
+      unsubscribe()
+    }
   }, [firebaseReady])
 
   useEffect(() => {
@@ -361,7 +361,7 @@ function App() {
 
       if (imported.isOfficialStudentSource) {
         setStudents(imported.sourceStudents)
-        localStorage.setItem(STUDENT_STORAGE_KEY, JSON.stringify(imported.sourceStudents))
+        saveLocalStudents(imported.sourceStudents)
         setDatabaseMode('local')
       }
 
@@ -395,11 +395,12 @@ function App() {
       setStudents(nextStudents)
       if (firebaseReady && userEmail) {
         await saveFirebaseStudents(nextStudents, file.name)
-        localStorage.setItem(STUDENT_STORAGE_KEY, JSON.stringify(nextStudents))
+        clearLocalStudents()
         setDatabaseMode('firebase')
+        setCloudAccess('ready')
         setMessage(`已更新 Firebase 學生資料庫：${file.name}，共 ${nextStudents.length} 位學生。`)
       } else {
-        localStorage.setItem(STUDENT_STORAGE_KEY, JSON.stringify(nextStudents))
+        saveLocalStudents(nextStudents)
         setDatabaseMode('local')
         setMessage(`已更新本機學生資料庫：${file.name}，共 ${nextStudents.length} 位學生。`)
       }
@@ -427,7 +428,8 @@ function App() {
   async function handleSignOut() {
     await signOutFirebase()
     setUserEmail('')
-    setMessage('已登出 Firebase，系統會繼續使用目前瀏覽器中的資料。')
+    handleReset()
+    setMessage('已登出，正式學生資料與校對結果已從這個頁面移除。')
   }
 
   function updateIssueReview(issueId: string, status: ReviewStatus) {
@@ -475,6 +477,19 @@ function App() {
     setMessage('')
   }
 
+  const demoNotice = firebaseReady && databaseMode === 'demo' && (cloudAccess === 'signed-out' || cloudAccess === 'unavailable') ? (
+    <div className="demo-notice" role="alert">
+      <p>
+        <strong>目前比對的是匿名示範資料，結果不能用來判斷真實學生。</strong>
+        石門國小老師請先用學校 Google 帳號登入。
+      </p>
+      <button type="button" className="admin-panel__btn admin-panel__btn--primary" onClick={() => { void handleSignIn() }}>
+        <LogIn size={15} />
+        {isInIframe ? '開啟新分頁登入' : userEmail ? '改用其他帳號登入' : '學校帳號登入'}
+      </button>
+    </div>
+  ) : null
+
   return (
     <main className="app-shell">
       {updateReady ? (
@@ -508,6 +523,8 @@ function App() {
           ) : null}
         </div>
       </header>
+
+      {demoNotice}
 
       {hasData ? (
         <>
@@ -777,7 +794,7 @@ function App() {
 
       <div className="admin-entry" ref={adminPanelRef}>
         {showAdminPanel && (
-          <div className="admin-panel" role="dialog" aria-label="管理員登入">
+          <div className="admin-panel" role="dialog" aria-label="登入">
             {!firebaseReady ? (
               <p className="admin-panel__note">Firebase 尚未設定，請先完成 Firebase 環境設定。</p>
             ) : userEmail ? (
@@ -796,7 +813,7 @@ function App() {
                 <p className="admin-panel__note">
                   {isInIframe
                     ? '請在獨立視窗登入（點下方按鈕會開啟新分頁）。'
-                    : '以管理員 Google 帳號登入，解鎖資料庫更新功能。'}
+                    : '以學校 Google 帳號登入後，即可比對正式學生資料；管理員另可更新資料庫。'}
                 </p>
                 <button type="button" className="admin-panel__btn admin-panel__btn--primary" onClick={() => { void handleSignIn(); setShowAdminPanel(false) }}>
                   <LogIn size={15} />
@@ -810,8 +827,8 @@ function App() {
           type="button"
           className={`admin-trigger${userEmail ? ' admin-trigger--active' : ''}`}
           onClick={() => setShowAdminPanel((prev) => !prev)}
-          aria-label="管理員入口"
-          title={userEmail ? `已登入：${userEmail}` : '管理員登入'}
+          aria-label="登入入口"
+          title={userEmail ? `已登入：${userEmail}` : '登入'}
         >
           <Lock size={14} />
         </button>
@@ -902,17 +919,6 @@ function StatusBadge({ status }: { status: ValidationStatus }) {
       {statusLabel(status)}
     </span>
   )
-}
-
-function loadStoredStudents() {
-  try {
-    const value = localStorage.getItem(STUDENT_STORAGE_KEY)
-    if (!value) return null
-    const parsed = JSON.parse(value)
-    return Array.isArray(parsed) ? (parsed as Student[]) : null
-  } catch {
-    return null
-  }
 }
 
 async function parseStudentDatabase(buffer: ArrayBuffer): Promise<Student[]> {

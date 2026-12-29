@@ -1,6 +1,6 @@
 # 學生名單校對平台進度表
 
-更新日期：2026-06-30
+更新日期：2026-12-29
 
 ## 專案目標
 
@@ -44,7 +44,7 @@
 |---|---|---|---|
 | Firebase SDK | ✅ 已完成 | 初始化、Google 登入、Firestore 讀寫；未設定 env 退回示範模式 | — |
 | Firestore 資料模型 | ✅ 已完成 | `students`、`studentDatabaseMeta`、`admins`、`validations`、`ocrJobs` | 詳見 `FIREBASE_SETUP.md` |
-| Firestore 安全規則 | ✅ 已完成 | 預設拒絕；`admins/{uid}` 可讀寫學生資料 | 需部署至 Firebase project |
+| Firestore 安全規則 | ✅ 已完成 | 預設拒絕；學校帳號可讀學生資料，`admins/{uid}` 可更新；未登入不能讀取 | 需部署至 Firebase project |
 | Storage 安全規則 | ✅ 已完成 | 前端預設不能讀寫 Storage；OCR PDF 只由 Functions Admin SDK 處理 | — |
 | Firebase Functions 骨架 | ✅ 已完成 | `validateRosterRows`、`validateRosterFile`、`createOcrJob`、`processOcrJob` | 尚待部署 |
 | 後端檔案校對 | ✅ 已完成 | `.xlsx` / `.csv` / `.docx` / 文字型 PDF 後端解析與比對 | 尚待部署 |
