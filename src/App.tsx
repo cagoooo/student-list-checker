@@ -60,6 +60,14 @@ type ReviewFilter = 'all' | 'pending' | 'checked' | 'fixed' | 'skipped'
 type ReviewStatus = Exclude<ReviewFilter, 'all'>
 type CloudAccess = 'checking' | 'signed-out' | 'ready' | 'unavailable'
 
+// 只描述登入狀態的訊息，帳號改變後就不再適用
+const ACCOUNT_MESSAGES = {
+  signInFailed: 'Firebase 登入失敗，請確認 Firebase Auth 設定與授權網域。',
+  signedOut: '已登出，正式學生資料與校對結果已從這個頁面移除。',
+  databaseMissing: '已登入 Firebase，但雲端學生資料庫尚未建立，可先上傳學務系統匯出檔。',
+  readFailed: '無法讀取正式學生資料，請確認使用學校 Google 帳號登入，或稍後再試。',
+}
+
 function App() {
   const firebaseReady = isFirebaseEnabled()
   const [students, setStudents] = useState<Student[]>(() => loadLocalStudents() ?? DEFAULT_STUDENTS)
@@ -241,6 +249,7 @@ function App() {
       setDatabaseMode(localStudents ? 'local' : 'demo')
       setCloudAccess(user ? 'checking' : 'signed-out')
       if (!user) return
+      setMessage((current) => (Object.values(ACCOUNT_MESSAGES).includes(current) ? '' : current))
 
       try {
         const admin = await checkIsAdmin()
@@ -254,12 +263,12 @@ function App() {
           setCloudAccess('ready')
         } else {
           setCloudAccess('unavailable')
-          setMessage('已登入 Firebase，但雲端學生資料庫尚未建立，可先上傳學務系統匯出檔。')
+          setMessage(ACCOUNT_MESSAGES.databaseMissing)
         }
       } catch {
         if (activeUid !== user.uid) return
         setCloudAccess('unavailable')
-        setMessage('無法讀取正式學生資料，請確認使用學校 Google 帳號登入，或稍後再試。')
+        setMessage(ACCOUNT_MESSAGES.readFailed)
       }
     })
     return () => {
@@ -421,7 +430,7 @@ function App() {
     try {
       await signInWithGoogle()
     } catch {
-      setMessage('Firebase 登入失敗，請確認 Firebase Auth 設定與授權網域。')
+      setMessage(ACCOUNT_MESSAGES.signInFailed)
     }
   }
 
@@ -429,7 +438,7 @@ function App() {
     await signOutFirebase()
     setUserEmail('')
     handleReset()
-    setMessage('已登出，正式學生資料與校對結果已從這個頁面移除。')
+    setMessage(ACCOUNT_MESSAGES.signedOut)
   }
 
   function updateIssueReview(issueId: string, status: ReviewStatus) {
