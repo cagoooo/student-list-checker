@@ -6,7 +6,7 @@
 
 **線上 Demo**：[https://cagoooo.github.io/student-list-checker/](https://cagoooo.github.io/student-list-checker/)
 
-> 公開 Demo 內建資料已匿名化。正式學生資料請由使用者在瀏覽器內上傳更新；目前資料只會存在該瀏覽器本機暫存，不會送到 GitHub。
+> 公開 Demo 內建資料已匿名化，未登入時只能比對示範資料。正式學生資料存在 Firestore，需用學校 Google 帳號（`@mail2.smes.tyc.edu.tw`）登入才能讀取，而且不會存進瀏覽器。老師自行上傳的學生資料檔只會存在該瀏覽器本機暫存，不會送到 GitHub。
 
 ## 目前功能
 

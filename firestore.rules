@@ -9,6 +9,7 @@ service cloud.firestore {
     function isSchoolAccount() {
       return signedIn()
         && request.auth.token.email is string
+        && request.auth.token.email_verified == true
         && request.auth.token.email.matches('.*@mail2\\.smes\\.tyc\\.edu\\.tw$');
     }
 
@@ -23,14 +24,14 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      // 讀取：公開（讓訪客免登入也能校對名單）
-      allow read: if true;
+      // 讀取：限學校帳號；訪客只能使用前端內建的匿名示範資料
+      allow read: if isSchoolAccount();
       // 寫入：僅限 admins（資訊組長）更新學生資料庫
       allow write: if isAdmin() && isSchoolAccount();
     }
 
     match /studentDatabaseMeta/{docId} {
-      allow read: if true;
+      allow read: if isSchoolAccount();
       allow write: if isAdmin() && isSchoolAccount();
     }
 

@@ -798,6 +798,25 @@ tbody tr:last-child td {
 .admin-panel__btn--primary { background: #25635a; border-color: #25635a; color: #ffffff; }
 .admin-panel__btn--primary:hover { background: #1d4f48; border-color: #1d4f48; }
 
+.demo-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px clamp(16px, 4vw, 56px);
+  padding: 14px 16px;
+  border: 1px solid #e6c66b;
+  border-radius: 10px;
+  background: #fff8e1;
+  color: #5c4400;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.demo-notice p { flex: 1 1 260px; margin: 0; }
+.demo-notice strong { display: block; }
+
 /* ─── Footer ─────────────────────────────────────────── */
 .site-credit {
   padding: 20px 16px 32px;
