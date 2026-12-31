@@ -94,6 +94,8 @@ function App() {
   const [groupByClass, setGroupByClass] = useState(true)
   const [issueReview, setIssueReview] = useState<Record<string, ReviewStatus>>({})
   const adminPanelRef = useRef<HTMLDivElement>(null)
+  // 檔案上傳時後端已校對並留下紀錄的名單，用來略過緊接著的那一次自動校對
+  const fileValidatedRef = useRef<{ rows: ImportedRow[]; email: string } | null>(null)
 
   const hasData = rows.length > 0 || backendReport !== null || activeOcrJob !== null
 
@@ -278,11 +280,17 @@ function App() {
   }, [firebaseReady])
 
   useEffect(() => {
+    // 只用一次就清掉：之後換帳號或重新登入仍要重新校對
+    const fileValidated = fileValidatedRef.current
+    fileValidatedRef.current = null
+
     if (!firebaseReady || !userEmail || rows.length === 0) {
       setBackendReport(null)
       setBackendStatus('local')
       return undefined
     }
+
+    if (fileValidated?.rows === rows && fileValidated.email === userEmail) return undefined
 
     let ignore = false
     setBackendStatus('checking')
@@ -323,7 +331,9 @@ function App() {
           setMessage(`正在交由後端辨識與校對 ${file.name}…`)
           const backend = await validateRosterFileOnBackend(file)
           if (backend) {
-            setRows(backend.rows.map(backendRowToImportedRow))
+            const validatedRows = backend.rows.map(backendRowToImportedRow)
+            fileValidatedRef.current = { rows: validatedRows, email: userEmail }
+            setRows(validatedRows)
             setBackendReport(backend)
             setBackendStatus('ready')
             setFileName(file.name)
