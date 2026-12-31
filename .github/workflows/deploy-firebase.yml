@@ -1,17 +1,31 @@
 name: Deploy Firebase Rules
 
+# 只部署 Firestore／Storage 規則；Cloud Functions 仍需手動部署。
+# 以 Workload Identity Federation 登入，GitHub 不存放任何金鑰；
+# Google 端限定只有本 repo 的 main 分支可使用這個部署帳號。
+
 on:
   push:
     branches: [main]
     paths:
       - 'firestore.rules'
       - 'storage.rules'
-      - 'functions/**'
+      - 'scripts/deploy-rules.mjs'
+      - '.github/workflows/deploy-firebase.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: firebase-rules
+  cancel-in-progress: false
 
 jobs:
   deploy-rules:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -20,10 +34,19 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
 
-      - name: Deploy Firestore rules
-        uses: w9jds/firebase-action@master
+      - name: Google 登入（臨時憑證）
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
-          args: deploy --only firestore:rules --project mbti-classroom-smes
+          workload_identity_provider: projects/18879978724/locations/global/workloadIdentityPools/github-actions/providers/student-list-checker
+          service_account: github-rules-deployer@mbti-classroom-smes.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: false
+
+      - name: 部署並核對規則
+        run: node scripts/deploy-rules.mjs
         env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}

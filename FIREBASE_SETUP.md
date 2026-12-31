@@ -299,3 +299,9 @@ firebaseinstallations.googleapis.com
 5. 第一次登入後取得 Auth UID
 6. 在 Firestore 建立 `admins/{uid}`
 7. 用「更新學生資料庫」上傳學務系統匯出檔
+
+## 規則自動部署（GitHub Actions）
+
+- 推上 main 且 `firestore.rules` 或 `storage.rules` 有改動時，`.github/workflows/deploy-firebase.yml` 會自動發布規則，並讀回線上內容核對。
+- 登入採 Workload Identity Federation，GitHub 不存放金鑰；只有本 repo 的 main 分支能使用部署帳號，該帳號只有 `roles/firebaserules.admin` 權限。
+- Cloud Functions 與 Firestore 索引不在自動流程內，仍需手動部署。
