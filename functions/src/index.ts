@@ -3,7 +3,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
 import ExcelJS from 'exceljs'
 import mammoth from 'mammoth'
-import { HttpsError, onCall } from 'firebase-functions/https'
+import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/https'
 import { setGlobalOptions } from 'firebase-functions/options'
 import { onObjectFinalized } from 'firebase-functions/storage'
 
@@ -144,7 +144,7 @@ initializeApp()
 setGlobalOptions({ region: 'asia-east1', maxInstances: 10 })
 
 export const validateRosterRows = onCall<{ rows: RosterRowInput[] }, Promise<ValidationResponse>>(async (request) => {
-  const caller = assertSchoolCaller(request.auth?.uid, request.auth?.token.email)
+  const caller = assertSchoolCaller(request.auth)
   const rows = assertRows(request.data?.rows)
   const students = await loadStudents()
   const report = validateRows(rows, students)
@@ -158,7 +158,7 @@ export const validateRosterRows = onCall<{ rows: RosterRowInput[] }, Promise<Val
 })
 
 export const validateRosterFile = onCall<FileValidationRequest, Promise<FileValidationResponse>>(async (request) => {
-  const caller = assertSchoolCaller(request.auth?.uid, request.auth?.token.email)
+  const caller = assertSchoolCaller(request.auth)
 
   const fileName = toText(request.data?.fileName)
   const contentBase64 = toText(request.data?.contentBase64)
@@ -198,7 +198,7 @@ export const validateRosterFile = onCall<FileValidationRequest, Promise<FileVali
 })
 
 export const createOcrJob = onCall<OcrJobRequest, Promise<OcrJobResponse>>(async (request) => {
-  const caller = assertSchoolCaller(request.auth?.uid, request.auth?.token.email)
+  const caller = assertSchoolCaller(request.auth)
   const fileName = toText(request.data?.fileName)
   const contentBase64 = toText(request.data?.contentBase64)
   if (!fileName || !contentBase64) {
@@ -610,10 +610,12 @@ function rowsToRosterRows(rows: string[][], fileKind: 'xlsx' | 'csv' | 'docx' | 
   }
 }
 
-function assertSchoolCaller(uid: unknown, email: unknown): Caller {
-  const uidText = toText(uid)
-  const text = toText(email)
-  if (!uidText || !text || !isSchoolEmail(text)) {
+function assertSchoolCaller(auth: CallableRequest['auth']): Caller {
+  const uidText = toText(auth?.uid)
+  const text = toText(auth?.token.email)
+  // 信箱必須驗證過，避免有人用未驗證的學校信箱冒名（與 firestore.rules 的 isSchoolAccount 一致）
+  const emailVerified = auth?.token.email_verified === true
+  if (!uidText || !text || !emailVerified || !isSchoolEmail(text)) {
     throw new HttpsError('permission-denied', '請使用石門國小 Google 帳號登入後再校對名單。')
   }
   return { uid: uidText, email: text }
